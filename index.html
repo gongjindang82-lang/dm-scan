@@ -26,9 +26,12 @@ SOFTWARE.
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: mediastream:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob: data:; media-src blob: mediastream:; connect-src 'none'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>조사서 Data Matrix 스캐너 (테스트)</title>
+<meta name="theme-color" content="#1f5fbf">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>조사서 스캐너 (테스트)</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f4f5f7;color:#1b1f24;line-height:1.5}
 main{max-width:520px;margin:0 auto;padding:12px}
@@ -45,41 +48,65 @@ video{width:100%;display:block;border-radius:10px;background:#000}
 canvas#photo{width:100%;display:none;margin-top:8px;border-radius:10px;touch-action:manipulation}
 textarea,input[type=text]{width:100%;font-size:1rem;padding:10px;border:1px solid #c5cbd3;border-radius:8px;font-family:ui-monospace,monospace}
 #status{font-weight:600;margin-top:8px;min-height:1.5em}
-.warn{background:#fff6e0;border-color:#ecd391}
+.row{display:grid;grid-template-columns:5.5em 1fr;gap:6px;align-items:center;margin-top:6px}
+.row input{font-size:1.05rem}
+#result.ok{border:2px solid #2e9e4f}#result.bad{border:2px solid #c0392b}
+#err{color:#b02a1c;font-weight:600}
+details summary{cursor:pointer;font-weight:600;padding:4px 0}
+.item{border-top:1px solid #e2e5ea;padding:8px 0;font-size:.9rem}.item button{padding:6px;font-size:.85rem}
 </style>
 </head>
 <body>
 <main>
 <h1>조사서 Data Matrix 스캐너 <small>(테스트)</small></h1>
-<p class="note">Data Matrix만 읽습니다. 사진과 결과는 이 휴대폰 안에서만 처리하고 어디에도 보내지 않으며 저장하지 않습니다.</p>
+<p class="note">Data Matrix만 읽습니다. 사진과 결과는 이 휴대폰 안에서만 처리하고 어디에도 보내지 않습니다. "조사건 저장"을 누른 것만 이 휴대폰에 남습니다.</p>
 
 <section class="card">
   <button id="live">실시간 스캔 시작 (후면 카메라)</button>
   <div id="view"><div id="clip"><video id="video" playsinline muted></video><div id="roi"></div></div>
+    <button class="sub" id="torch" hidden>손전등 켜기/끄기</button>
+    <label class="note" id="zoomBox" hidden>확대 <input type="range" id="zoom" style="width:100%"></label>
     <button class="sub" id="stop">스캔 멈춤</button></div>
   <label class="btn">사진 찍어서 읽기<input type="file" id="shot" accept="image/*" capture="environment"></label>
   <label class="btn sub">저장된 사진 올리기<input type="file" id="pick" accept="image/*"></label>
   <div id="status" role="status">준비 중… (이 글자가 그대로면 지금 화면에서는 해독이 안 됩니다. Chrome이나 삼성 인터넷으로 열어 주세요)</div>
-  <canvas id="photo"></canvas>
-  <p class="note" id="tap" hidden>못 읽었으면 사진 속 코드 부분을 눌러 주세요. 그 주변만 크게 다시 읽습니다.</p>
-  <button class="sub" id="diag" hidden>코드 종류 확인 (Data Matrix가 맞는지)</button>
+</section>
+
+<section class="card" id="result">
+  <h2>조사 정보</h2>
+  <div class="row"><label for="f_cls">분류코드</label><input type="text" id="f_cls" autocomplete="off"></div>
+  <div class="row"><label for="f_policy">증권번호</label><input type="text" id="f_policy" inputmode="numeric" autocomplete="off"></div>
+  <div class="row"><label for="f_farm">농지번호</label><input type="text" id="f_farm" inputmode="numeric" autocomplete="off"></div>
+  <div class="row"><label for="f_accident">사고번호</label><input type="text" id="f_accident" inputmode="numeric" autocomplete="off"></div>
+  <div class="row"><label for="f_type">조사종류</label><input type="text" id="f_type" autocomplete="off"></div>
+  <p id="err" role="alert"></p>
+  <p class="note">찍으면 자동으로 채워집니다. 직접 고치거나 입력할 수도 있습니다.</p>
+  <button id="copyAll">5개 항목 복사</button>
+  <button class="sub" id="save">조사건 저장 (이 휴대폰에만)</button>
 </section>
 
 <section class="card">
-  <h2>해독 원문</h2>
-  <textarea id="raw" rows="5" readonly placeholder="해독에 성공하면 원문이 그대로 표시됩니다"></textarea>
-  <p class="note" id="meta"></p>
-  <button id="copyRaw">원문 복사</button>
+  <canvas id="photo"></canvas>
+  <p class="note" id="tap" hidden>못 읽었으면 사진 속 코드 부분을 눌러 주세요. 그 주변만 크게 다시 읽습니다.</p>
+  <button class="sub" id="diag" hidden>코드 종류 확인 (Data Matrix가 맞는지)</button>
+  <details id="rawBox">
+    <summary>해독 원문 보기</summary>
+    <textarea id="raw" rows="4" readonly placeholder="해독에 성공하면 원문이 그대로 표시됩니다"></textarea>
+    <p class="note" id="meta"></p>
+    <button id="copyRaw">원문 복사</button>
+  </details>
 </section>
 
-<section class="card warn">
-  <h2>증권번호 (직접 입력)</h2>
-  <input type="text" id="manual" autocomplete="off" placeholder="조사서를 보고 직접 입력">
-  <p class="note">자동 입력 미확정: 원문 안에서 증권번호의 위치와 길이를 실제 원장과 대조하기 전이라, 자동으로 채우지 않습니다.</p>
-  <button class="sub" id="copyManual">증권번호 복사</button>
+<section class="card">
+  <details>
+    <summary>저장한 조사건 (<span id="count">0</span>)</summary>
+    <p class="note">이 휴대폰 브라우저 안에만 저장됩니다. 계약정보이니 다 쓴 뒤에는 지워 주세요.</p>
+    <div id="list"></div>
+    <button class="sub" id="clearAll">저장한 조사건 모두 삭제</button>
+  </details>
 </section>
 
-<button class="sub" id="reset">모두 지우기</button>
+<button class="sub" id="reset">화면 지우기 (다음 조사서)</button>
 </main>
 <script>var ZXingWASM=(function(e){Object.defineProperty(e,Symbol.toStringTag,{value:`Module`});var t=[[`All`,`*`,`*`,`     `,0,`All`],[`AllReadable`,`*`,`r`,`     `,0,`All Readable`],[`AllCreatable`,`*`,`w`,`     `,0,`All Creatable`],[`AllLinear`,`*`,`l`,`     `,0,`All Linear`],[`AllMatrix`,`*`,`m`,`     `,0,`All Matrix`],[`AllGS1`,`*`,`G`,`     `,0,`All GS1`],[`AllRetail`,`*`,`R`,`     `,0,`All Retail`],[`AllIndustrial`,`*`,`I`,`     `,0,`All Industrial`],[`Codabar`,`F`,` `,`lrw  `,18,`Codabar`],[`Code39`,`A`,` `,`lrw I`,8,`Code 39`],[`Code39Std`,`A`,`s`,`lrw I`,8,`Code 39 Standard`],[`Code39Ext`,`A`,`e`,`lr  I`,9,`Code 39 Extended`],[`Code32`,`A`,`2`,`lr  I`,129,`Code 32`],[`PZN`,`A`,`p`,`lr  I`,52,`Pharmazentralnummer`],[`Code93`,`G`,` `,`lrw I`,25,`Code 93`],[`Code128`,`C`,` `,`lrwGI`,20,`Code 128`],[`ITF`,`I`,` `,`lrw I`,3,`ITF`],[`ITF14`,`I`,`4`,`lr  I`,89,`ITF-14`],[`DataBar`,`e`,` `,`lr GR`,29,`DataBar`],[`DataBarOmni`,`e`,`o`,`lr GR`,29,`DataBar Omni`],[`DataBarStk`,`e`,`s`,`lr GR`,79,`DataBar Stacked`],[`DataBarStkOmni`,`e`,`O`,`lr GR`,80,`DataBar Stacked Omni`],[`DataBarLtd`,`e`,`l`,`lr GR`,30,`DataBar Limited`],[`DataBarExp`,`e`,`e`,`lr GR`,31,`DataBar Expanded`],[`DataBarExpStk`,`e`,`E`,`lr GR`,81,`DataBar Expanded Stacked`],[`EANUPC`,`E`,` `,`lr  R`,15,`EAN/UPC`],[`EAN13`,`E`,`1`,`lrw R`,15,`EAN-13`],[`EAN8`,`E`,`8`,`lrw R`,10,`EAN-8`],[`EAN5`,`E`,`5`,`l   R`,12,`EAN-5`],[`EAN2`,`E`,`2`,`l   R`,11,`EAN-2`],[`ISBN`,`E`,`i`,`lr  R`,69,`ISBN`],[`UPCA`,`E`,`a`,`lrw R`,34,`UPC-A`],[`UPCE`,`E`,`e`,`lrw R`,37,`UPC-E`],[`Telepen`,`B`,` `,`lr  I`,32,`Telepen`],[`TelepenAlpha`,`B`,`0`,`lr  I`,32,`Telepen Alpha`],[`TelepenNumeric`,`B`,`1`,`lr  I`,87,`Telepen Numeric`],[`OtherBarcode`,`X`,` `,` r   `,0,`Other barcode`],[`DXFilmEdge`,`X`,`x`,`lr   `,147,`DX Film Edge`],[`PDF417`,`L`,` `,`mrw  `,55,`PDF417`],[`CompactPDF417`,`L`,`c`,`mr   `,56,`Compact PDF417`],[`MicroPDF417`,`L`,`m`,`mr   `,84,`MicroPDF417`],[`Aztec`,`z`,` `,`mr G `,92,`Aztec`],[`AztecCode`,`z`,`c`,`mrwG `,92,`Aztec Code`],[`AztecRune`,`z`,`r`,`mr   `,128,`Aztec Rune`],[`QRCode`,`Q`,` `,`mrwG `,58,`QR Code`],[`QRCodeModel1`,`Q`,`1`,`mr   `,0,`QR Code Model 1`],[`QRCodeModel2`,`Q`,`2`,`mr   `,58,`QR Code Model 2`],[`MicroQRCode`,`Q`,`m`,`mr   `,97,`Micro QR Code`],[`RMQRCode`,`Q`,`r`,`mr G `,145,`rMQR Code`],[`DataMatrix`,`d`,` `,`mrwG `,71,`Data Matrix`],[`MaxiCode`,`U`,` `,`mr   `,57,`MaxiCode`]],n={DataBarExpanded:`DataBarExp`,DataBarLimited:`DataBarLtd`,"Linear-Codes":`AllLinear`,"Matrix-Codes":`AllMatrix`,Any:`All`,rMQRCode:`RMQRCode`},r=t.map(e=>e[5]),i=t.filter(e=>e[1]===`*`).map(e=>e[0]),a=t.filter(e=>e[1]!==`*`).map(e=>e[0]),o=a,s=t.filter(e=>e[2]===` `).map(e=>e[0]),c=t.filter(e=>e[3][0]===`l`).map(e=>e[0]),l=c,u=t.filter(e=>e[3][0]===`m`).map(e=>e[0]),d=u,f=t.filter(e=>e[3][1]===`r`).map(e=>e[0]),p=t.filter(e=>e[3][2]===`w`||e[4]!==0).map(e=>e[0]),m=t.filter(e=>e[3][3]===`G`).map(e=>e[0]),h=t.filter(e=>e[3][4]===`R`).map(e=>e[0]),g=t.filter(e=>e[3][4]===`I`).map(e=>e[0]);function _(e){var t;return(t=n[e])==null?e:t}function ee(e){return e.map(_).join(`,`)}var v=[`LocalAverage`,`GlobalHistogram`,`FixedThreshold`,`BoolCast`],te=v;function ne(e){return v.indexOf(e)}var y=`Unknown.ASCII.ISO8859_1.ISO8859_2.ISO8859_3.ISO8859_4.ISO8859_5.ISO8859_6.ISO8859_7.ISO8859_8.ISO8859_9.ISO8859_10.ISO8859_11.ISO8859_13.ISO8859_14.ISO8859_15.ISO8859_16.Cp437.Cp1250.Cp1251.Cp1252.Cp1256.Shift_JIS.Big5.GB2312.GB18030.EUC_JP.EUC_KR.UTF16BE.UTF8.UTF16LE.UTF32BE.UTF32LE.BINARY`.split(`.`),re=y;function b(e){return e===`UnicodeBig`?y.indexOf(`UTF16BE`):y.indexOf(e)}var ie=[`Text`,`Binary`,`Mixed`,`GS1`,`ISO15434`,`UnknownECI`],ae=ie;function oe(e){return ie[e]}var se=[`Ignore`,`Read`,`Require`],ce=se;function le(e){return se.indexOf(e)}var x=[`Plain`,`ECI`,`HRI`,`Escaped`,`Hex`,`HexECI`],S=x;function ue(e){return x.indexOf(e)}function de(e,t,n){return t in e?Object.defineProperty(e,t,{value:n,enumerable:!0,configurable:!0,writable:!0}):e[t]=n,e}function fe(e){for(var t=1;t<arguments.length;t++){var n=arguments[t]==null?{}:arguments[t],r=Object.keys(n);typeof Object.getOwnPropertySymbols==`function`&&(r=r.concat(Object.getOwnPropertySymbols(n).filter(function(e){return Object.getOwnPropertyDescriptor(n,e).enumerable}))),r.forEach(function(t){de(e,t,n[t])})}return e}function pe(e,t){var n=Object.keys(e);if(Object.getOwnPropertySymbols){var r=Object.getOwnPropertySymbols(e);t&&(r=r.filter(function(t){return Object.getOwnPropertyDescriptor(e,t).enumerable})),n.push.apply(n,r)}return n}function C(e,t){return t=t==null?{}:t,Object.getOwnPropertyDescriptors?Object.defineProperties(e,Object.getOwnPropertyDescriptors(t)):pe(Object(t)).forEach(function(n){Object.defineProperty(e,n,Object.getOwnPropertyDescriptor(t,n))}),e}var w={formats:[],tryHarder:!0,tryRotate:!0,tryInvert:!0,tryDownscale:!0,tryDenoise:!1,binarizer:`LocalAverage`,isPure:!1,downscaleFactor:3,downscaleThreshold:500,minLineCount:2,maxNumberOfSymbols:255,validateOptionalChecksum:!1,returnErrors:!1,eanAddOnSymbol:`Ignore`,textMode:`HRI`,characterSet:`Unknown`,tryCode39ExtendedMode:!0};function me(e){var t;return C(fe({},e),{formats:ee(e.formats),binarizer:ne(e.binarizer),eanAddOnSymbol:le(e.eanAddOnSymbol),textMode:ue(e.textMode),characterSet:b(e.characterSet),tryCode39ExtendedMode:(t=e.tryCode39ExtendedMode)==null||t})}function T(e,t,n){return t in e?Object.defineProperty(e,t,{value:n,enumerable:!0,configurable:!0,writable:!0}):e[t]=n,e}function E(e){for(var t=1;t<arguments.length;t++){var n=arguments[t]==null?{}:arguments[t],r=Object.keys(n);typeof Object.getOwnPropertySymbols==`function`&&(r=r.concat(Object.getOwnPropertySymbols(n).filter(function(e){return Object.getOwnPropertyDescriptor(n,e).enumerable}))),r.forEach(function(t){T(e,t,n[t])})}return e}function he(e,t){var n=Object.keys(e);if(Object.getOwnPropertySymbols){var r=Object.getOwnPropertySymbols(e);t&&(r=r.filter(function(t){return Object.getOwnPropertyDescriptor(e,t).enumerable})),n.push.apply(n,r)}return n}function D(e,t){return t=t==null?{}:t,Object.getOwnPropertyDescriptors?Object.defineProperties(e,Object.getOwnPropertyDescriptors(t)):he(Object(t)).forEach(function(n){Object.defineProperty(e,n,Object.getOwnPropertyDescriptor(t,n))}),e}function ge(e){return D(E({},e),{orientation:e.rotation,format:e.format,symbology:e.symbology,contentType:oe(e.contentType)})}function O(e,t){let n=e.byteLength>>2;for(let r=0;r<n;r+=1024){let i=Math.min(r+1024,n);for(let n=r;n<i;n++){let r=n<<2;t[n]=306*e[r]+601*e[r+1]+117*e[r+2]+512>>10}}}function k(e,t){(t==null||t>e.length)&&(t=e.length);for(var n=0,r=Array(t);n<t;n++)r[n]=e[n];return r}function _e(e){if(Array.isArray(e))return e}function ve(e,t,n){return t in e?Object.defineProperty(e,t,{value:n,enumerable:!0,configurable:!0,writable:!0}):e[t]=n,e}function ye(e,t){var n=e==null?null:typeof Symbol<`u`&&e[Symbol.iterator]||e[`@@iterator`];if(n!=null){var r=[],i=!0,a=!1,o,s;try{for(n=n.call(e);!(i=(o=n.next()).done)&&(r.push(o.value),!(t&&r.length===t));i=!0);}catch(e){a=!0,s=e}finally{try{!i&&n.return!=null&&n.return()}finally{if(a)throw s}}return r}}function A(){throw TypeError(`Invalid attempt to destructure non-iterable instance.
 In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`)}function j(e){for(var t=1;t<arguments.length;t++){var n=arguments[t]==null?{}:arguments[t],r=Object.keys(n);typeof Object.getOwnPropertySymbols==`function`&&(r=r.concat(Object.getOwnPropertySymbols(n).filter(function(e){return Object.getOwnPropertyDescriptor(n,e).enumerable}))),r.forEach(function(t){ve(e,t,n[t])})}return e}function be(e,t){return _e(e)||ye(e,t)||M(e,t)||A()}function M(e,t){if(e){if(typeof e==`string`)return k(e,t);var n=Object.prototype.toString.call(e).slice(8,-1);if(n===`Object`&&e.constructor&&(n=e.constructor.name),n===`Map`||n===`Set`)return Array.from(e);if(n===`Arguments`||/^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n))return k(e,t)}}var N=`3.1.9`,P=`16f1d281f280700abb73ea14b16f6af197a98a09`,F={locateFile:(e,t)=>{let n=e.match(/_(.+?)\.wasm$/);return n?`https://fastly.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/${n[1]}/${e}`:t+e}},I=new WeakMap;function L(e,t){return Object.is(e,t)||Object.keys(e).length===Object.keys(t).length&&Object.keys(e).every(n=>Object.prototype.hasOwnProperty.call(t,n)&&e[n]===t[n])}function xe(e){let t=arguments.length>1&&arguments[1]!==void 0?arguments[1]:{},n=t.overrides,r=t.equalityFn,i=r===void 0?L:r,a=t.fireImmediately,o=a!==void 0&&a;var s;let c=be((s=I.get(e))==null?[F]:s,2),l=c[0],u=c[1],d=n==null?l:n,f;if(o){if(u&&(f=i(l,d)))return u;let t=e(j({},d));return I.set(e,[d,t]),t}(f==null?i(l,d):f)||I.set(e,[d])}function R(e){I.delete(e)}async function Se(e,t){let n=j({},w,arguments.length>2&&arguments[2]!==void 0?arguments[2]:w),r=await xe(e,{fireImmediately:!0}),i,a=me(n);if(`width`in t&&`height`in t&&`data`in t){let e=t.width,n=t.height,o=t.data.buffer===r.HEAPU8.buffer?t.data.slice():t.data,s=o.byteLength/4,c=r._malloc(s);if(!c)throw Error(`Failed to allocate ${s} bytes in WASM memory`);try{O(o,r.HEAPU8.subarray(c,c+s)),i=r.readBarcodesFromPixmap(c,e,n,a)}finally{r._free(c)}}else{let e;if(`buffer`in t)e=t;else if(`byteLength`in t)e=new Uint8Array(t);else if(`size`in t){let n=typeof t.arrayBuffer==`function`?await t.arrayBuffer():await new Promise((e,n)=>{let r=new FileReader;r.onload=()=>e(r.result),r.onerror=()=>n(r.error),r.onabort=()=>n(new DOMException(`File reading aborted`,`AbortError`)),r.readAsArrayBuffer(t)});e=new Uint8Array(n)}else throw TypeError(`Invalid input type`);let n=r._malloc(e.byteLength);if(!n)throw Error(`Failed to allocate ${e.byteLength} bytes in WASM memory`);try{r.HEAPU8.set(e,n),i=r.readBarcodesFromImage(n,e.byteLength,a)}finally{r._free(n)}}try{let e=[],t=i.size();for(let n=0;n<t;++n)e.push(ge(i.get(n)));return e}finally{i.delete()}}function z(e,t){(t==null||t>e.length)&&(t=e.length);for(var n=0,r=Array(t);n<t;n++)r[n]=e[n];return r}function B(e){if(Array.isArray(e))return e}function Ce(e,t,n){return t in e?Object.defineProperty(e,t,{value:n,enumerable:!0,configurable:!0,writable:!0}):e[t]=n,e}function V(e){if(typeof Symbol<`u`&&e[Symbol.iterator]!=null||e[`@@iterator`]!=null)return Array.from(e)}function we(e,t){var n=e==null?null:typeof Symbol<`u`&&e[Symbol.iterator]||e[`@@iterator`];if(n!=null){var r=[],i=!0,a=!1,o,s;try{for(n=n.call(e);!(i=(o=n.next()).done)&&(r.push(o.value),!(t&&r.length===t));i=!0);}catch(e){a=!0,s=e}finally{try{!i&&n.return!=null&&n.return()}finally{if(a)throw s}}return r}}function H(){throw TypeError(`Invalid attempt to destructure non-iterable instance.
@@ -102,14 +129,38 @@ function visible(s) {
   const names = {4: 'EOT', 29: 'GS', 30: 'RS', 31: 'US'};
   return s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, c => '<' + (names[c.charCodeAt(0)] || '0x' + c.charCodeAt(0).toString(16).padStart(2, '0')) + '>');
 }
+// 확인된 양식: 머리 12자리 ^ 분류코드 + 증권번호13 + 사고번호13 + 농지번호12 + 조사종류2
+const FORM = /^\d{12}\^(AP04)(\d{13})(\d{13})(\d{12})(\d{2})$/;
+const TYPES = {13: '적과종료후피해조사', 20: '착과수조사', 22: '수확량조사'};
+const FIELDS = ['f_cls', 'f_policy', 'f_farm', 'f_accident', 'f_type'];
+let typeCode = '';
+function parse(text) {
+  const m = FORM.exec(text);
+  return m && {f_cls: m[1], f_policy: m[2], f_accident: m[3], f_farm: m[4], code: m[5], f_type: TYPES[m[5]] || ''};
+}
+function mark(state, msg) { $('result').className = 'card' + (state ? ' ' + state : ''); $('err').textContent = msg || ''; }
+function fill(results) {
+  const texts = [...new Set(results.map(r => r.text))];
+  if (texts.length > 1) { mark('bad', '코드가 여러 개 보입니다. 원하는 코드 하나만 크게 찍어 주세요.'); return false; }
+  const d = parse(texts[0]);
+  if (!d) { mark('bad', '확인된 조사서 양식이 아닙니다. 자동 입력하지 않았습니다.'); return false; }
+  for (const id of FIELDS) $(id).value = d[id];
+  typeCode = d.code;
+  if (d.f_type) mark('ok');
+  else { $('f_type').value = '미확인 (코드 ' + d.code + ')'; mark('bad', '처음 보는 조사종류 코드입니다. 이름은 추정하지 않았습니다.'); }
+  return true;
+}
 function show(results) {
   rawText = results.map(r => r.text).join('\n');
   $('raw').value = visible(rawText);
   $('meta').textContent = results.map((r, i) => (results.length > 1 ? (i + 1) + '번: ' : '') + r.format + ', ' + r.text.length + '자').join(' / ');
-  say('해독 성공' + (results.length > 1 ? ' (' + results.length + '개)' : ''));
+  const filled = fill(results);
+  $('rawBox').open = !filled;
+  say(filled ? '해독 성공' : '해독 성공, 자동 입력 안 함');
+  $('result').scrollIntoView({block: 'start', behavior: 'smooth'});
   if (navigator.vibrate) navigator.vibrate(80);
 }
-function clearResult() { rawText = ''; $('raw').value = ''; $('meta').textContent = ''; }
+function clearResult() { rawText = ''; typeCode = ''; $('raw').value = ''; $('meta').textContent = ''; for (const id of FIELDS) $(id).value = ''; mark(''); $('rawBox').open = false; }
 
 const work = document.createElement('canvas');
 function grab(src, sx, sy, sw, sh, maxSide, deg, contrast) {
@@ -224,7 +275,22 @@ function placeRoi() {
 }
 function stopCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; $('view').style.display = 'none';
+  stream = null; $('view').style.display = 'none'; $('torch').hidden = true; $('zoomBox').hidden = true;
+}
+// 지원하는 기종에서만: 연속 자동 초점, 손전등, 확대
+let torchOn = false;
+async function tune(s) {
+  const track = s.getVideoTracks()[0];
+  const cap = track.getCapabilities ? track.getCapabilities() : {};
+  torchOn = false;
+  if (cap.focusMode && cap.focusMode.includes('continuous')) await track.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+  $('torch').hidden = !cap.torch;
+  $('torch').onclick = () => { torchOn = !torchOn; track.applyConstraints({advanced: [{torch: torchOn}]}).catch(() => say('손전등을 쓸 수 없습니다')); };
+  if (cap.zoom) {
+    const z = $('zoom'); z.min = cap.zoom.min; z.max = Math.min(cap.zoom.max, 5); z.step = cap.zoom.step || .1;
+    z.value = track.getSettings().zoom || cap.zoom.min; $('zoomBox').hidden = false;
+    z.oninput = () => track.applyConstraints({advanced: [{zoom: Number(z.value)}]}).catch(() => {});
+  }
 }
 async function startCamera() {
   stopCamera(); job++; clearResult(); photo.style.display = 'none'; $('tap').hidden = true; $('diag').hidden = true;
@@ -234,8 +300,8 @@ async function startCamera() {
   say('카메라 여는 중…');
   try {
     await ready;
-    stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}});
-    video.srcObject = stream; $('view').style.display = 'block'; await video.play(); placeRoi();
+    stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 2560}, height: {ideal: 1440}}});
+    video.srcObject = stream; $('view').style.display = 'block'; await video.play(); placeRoi(); tune(stream);
   } catch (e) {
     stopCamera(); say('카메라를 열지 못했습니다(' + e.name + '). "사진 찍어서 읽기"를 써 주세요.'); return;
   }
@@ -245,7 +311,8 @@ async function startCamera() {
   while (stream === mine && id === job) {
     const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(vw, vh) * .62;
     if (s > 0) {
-      const found = await read(grab(video, (vw - s) / 2, (vh - s) / 2, s, s, 900, [0, 0, 20, 0, -20][n % 5], n % 2 === 1));
+      const found = n % 4 === 3 ? await read(grab(video, 0, 0, vw, vh, 1600, 0, false))
+        : await read(grab(video, (vw - s) / 2, (vh - s) / 2, s, s, 900, [0, 0, 20, 0, -20][n % 5], n % 2 === 1));
       n++;
       if (stream !== mine || id !== job) return;
       if (found.length) { show(found); stopCamera(); return; }
@@ -268,11 +335,46 @@ async function copy(text, label) {
   say(label + ' 복사 완료');
 }
 $('copyRaw').addEventListener('click', () => copy(rawText, '원문'));
-$('copyManual').addEventListener('click', () => copy($('manual').value.trim(), '증권번호'));
-$('reset').addEventListener('click', () => {
-  job++; stopCamera(); clearResult(); source = null; $('manual').value = '';
-  photo.width = photo.height = 1; photo.style.display = 'none'; $('tap').hidden = true; $('diag').hidden = true; say('모두 지웠습니다');
+const values = () => Object.fromEntries(FIELDS.map(id => [id, $(id).value.trim()]));
+$('copyAll').addEventListener('click', () => {
+  const v = values();
+  const text = FIELDS.some(id => v[id]) ? ['분류코드', '증권번호', '농지번호', '사고번호', '조사종류'].map((n, i) => n + ': ' + v[FIELDS[i]]).join('\n') : '';
+  copy(text, '조사 정보');
 });
+
+const STORE = 'dmscan.cases.v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch (e) { return []; } };
+const keyOf = v => [v.f_policy, v.f_farm, v.f_accident, v.f_type].join('|');
+function store(list) { try { localStorage.setItem(STORE, JSON.stringify(list)); return true; } catch (e) { say('이 화면에서는 저장할 수 없습니다'); return false; } }
+function render() {
+  const list = load();
+  $('count').textContent = list.length;
+  $('list').textContent = '';
+  list.forEach((v, i) => {
+    const box = document.createElement('div'); box.className = 'item';
+    const t = document.createElement('div'); t.style.whiteSpace = 'pre-line';
+    t.textContent = (v.f_type || '조사종류 없음') + ' · ' + v.at + '\n증권 ' + v.f_policy + '\n농지 ' + v.f_farm + '\n사고 ' + v.f_accident;
+    const del = document.createElement('button'); del.className = 'sub'; del.textContent = '이 조사건 삭제';
+    del.onclick = () => { const now = load(); now.splice(i, 1); store(now); render(); };
+    box.append(t, del); $('list').appendChild(box);
+  });
+}
+$('save').addEventListener('click', () => {
+  const v = values();
+  if (!v.f_policy || !v.f_farm || !v.f_accident || !v.f_type) { say('증권번호·농지번호·사고번호·조사종류가 모두 있어야 저장됩니다'); return; }
+  const list = load();
+  if (list.some(x => keyOf(x) === keyOf(v))) { say('이미 저장한 조사건입니다'); return; }
+  list.unshift(Object.assign(v, {code: typeCode, at: new Date().toLocaleString('ko-KR')}));
+  if (store(list)) { render(); say('조사건을 저장했습니다'); }
+});
+$('clearAll').addEventListener('click', () => { if (load().length && confirm('저장한 조사건을 모두 삭제할까요?')) { store([]); render(); say('저장한 조사건을 모두 삭제했습니다'); } });
+render();
+
+$('reset').addEventListener('click', () => {
+  job++; stopCamera(); clearResult(); source = null;
+  photo.width = photo.height = 1; photo.style.display = 'none'; $('tap').hidden = true; $('diag').hidden = true; say('화면을 지웠습니다 (저장한 조사건은 남아 있습니다)');
+});
+if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
